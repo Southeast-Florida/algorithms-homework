@@ -1,0 +1,242 @@
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ==============================================================================
+# БЛОК 1: ГЕНЕРАЦИЯ ИНДИВИДУАЛЬНОГО ВАРИАНТА
+# ==============================================================================
+print("--- ЭТАП 1: ФОРМИРОВАНИЕ ДАННЫХ ---")
+# ВПИШИ СЮДА СВОЙ ДЕНЬ РОЖДЕНИЯ (например, 15)
+N = 1 
+
+# Узлы интерполяции (x0, x1, x2, x3)
+x_nodes = np.array([0.0, 1.0, 2.0, 3.0])
+
+# Значения функции в узлах по формулам из задания
+y_nodes = np.array([
+    1.0 + (N % 3) * 0.5,
+    2.5 - (N % 4) * 0.3,
+    0.5 + (N % 5) * 0.4,
+    4.0 - (N % 2) * 1.0
+])
+
+print(f"Ваш N = {N}")
+print(f"Узлы x: {x_nodes}")
+print(f"Значения y: {y_nodes}\n")
+
+# ==============================================================================
+# БЛОК 2: РЕШЕНИЕ СЛАУ (МЕТОД ГАУССА С ВЫБОРОМ ГЛАВНОГО ЭЛЕМЕНТА)
+# ==============================================================================
+print("--- ЭТАП 1: ВОССТАНОВЛЕНИЕ ПОЛИНОМА ЧЕРЕЗ СЛАУ ---")
+
+# Матрица системы (матрица Вандермонда: x^3, x^2, x^1, 1)
+A = np.array([
+    [x_nodes[0]**3, x_nodes[0]**2, x_nodes[0], 1.0],
+    [x_nodes[1]**3, x_nodes[1]**2, x_nodes[1], 1.0],
+    [x_nodes[2]**3, x_nodes[2]**2, x_nodes[2], 1.0],
+    [x_nodes[3]**3, x_nodes[3]**2, x_nodes[3], 1.0]
+])
+b = y_nodes.copy()
+
+# Проверка определителя (обусловленности)
+det_A = np.linalg.det(A)
+print(f"Определитель матрицы: {det_A:.4f} (должен быть не равен 0)")
+
+# --- Реализация метода Гаусса вручную ---
+def gauss_elimination(A, b):
+    n = len(b)
+    # Прямой ход
+    for i in range(n):
+        # Поиск максимального элемента в столбце для устойчивости (выбор главного элемента)
+        max_row = i + np.argmax(np.abs(A[i:, i]))
+        if i != max_row:
+            A[[i, max_row]] = A[[max_row, i]]
+            b[[i, max_row]] = b[[max_row, i]]
+            
+        # Приведение к треугольному виду
+        for j in range(i + 1, n):
+            ratio = A[j, i] / A[i, i]
+            A[j, i:] = A[j, i:] - ratio * A[i, i:]
+            b[j] = b[j] - ratio * b[i]
+            
+    # Обратный ход
+    x = np.zeros(n)
+    for i in range(n - 1, -1, -1):
+        x[i] = (b[i] - np.dot(A[i, i+1:], x[i+1:])) / A[i, i]
+    return x
+
+# Находим коэффициенты [a3, a2, a1, a0]
+coeffs = gauss_elimination(A, b)
+a3, a2, a1, a0 = coeffs
+print(f"Коэффициенты полинома: a3={a3:.4f}, a2={a2:.4f}, a1={a1:.4f}, a0={a0:.4f}\n")
+
+# Функция восстановленного полинома 3-й степени
+def P(x):
+    return a3 * x**3 + a2 * x**2 + a1 * x + a0
+
+# ==============================================================================
+# БЛОК 3: ЧИСЛЕННОЕ ИНТЕГРИРОВАНИЕ (РУЧНЫЕ ЦИКЛЫ)
+# ==============================================================================
+print("--- ЭТАП 2: ЧИСЛЕННОЕ ИНТЕГРИРОВАНИЕ ---")
+a_int = 0.0
+b_int = 3.0
+
+# 1. Эталонное значение (аналитически по формуле Ньютона-Лейбница)
+# Интеграл от a_n * x^n = a_n * x^(n+1)/(n+1)
+I_exact = (a3 * (b_int**4 - a_int**4) / 4.0) + \
+          (a2 * (b_int**3 - a_int**3) / 3.0) + \
+          (a1 * (b_int**2 - a_int**2) / 2.0) + \
+          (a0 * (b_int - a_int))
+print(f"Эталонное значение интеграла: {I_exact:.8f}\n")
+
+# --- Методы (строго по формулам) ---
+def left_rectangles(n):
+    h = (b_int - a_int) / n
+    S = 0
+    for i in range(n):
+        # Вычисляем левый край текущего кусочка
+        x_i = a_int + i * h
+        S += P(x_i)
+    return h * S
+
+def mid_rectangles(n):
+    h = (b_int - a_int) / n
+    S = 0
+    for i in range(n):
+        # Вычисляем середину текущего кусочка
+        x_i = a_int + h/2 + i * h
+        S += P(x_i)
+    return h * S
+
+def trapezoid(n):
+    h = (b_int - a_int) / n
+    S = (P(a_int) + P(b_int)) / 2 # Половинки крайних узлов
+    for i in range(1, n):
+        x_i = a_int + i * h
+        S += P(x_i)
+    return h * S
+
+def simpson_13(n):
+    if n % 2 != 0: n += 1 # Должно быть четным
+    h = (b_int - a_int) / n
+    S = P(a_int) + P(b_int)
+    for i in range(1, n):
+        x_i = a_int + i * h
+        if i % 2 == 0:
+            S += 2 * P(x_i)
+        else:
+            S += 4 * P(x_i)
+    return (h / 3) * S
+
+def simpson_38(n):
+    while n % 3 != 0: n += 1 # Должно быть кратно 3
+    h = (b_int - a_int) / n
+    S = P(a_int) + P(b_int)
+    for i in range(1, n):
+        x_i = a_int + i * h
+        if i % 3 == 0:
+            S += 2 * P(x_i)
+        else:
+            S += 3 * P(x_i)
+    return (3 * h / 8) * S
+
+# Вычисление для n=6 и n=12 (как требует задание)
+print("Результаты для n=6 и n=12:")
+methods = {
+    "Левые прямоуг.": left_rectangles,
+    "Средние прямоуг.": mid_rectangles,
+    "Трапеции": trapezoid,
+    "Симпсон 1/3": simpson_13,
+    "Симпсон 3/8": simpson_38
+}
+
+for name, method in methods.items():
+    res_6 = method(6)
+    res_12 = method(12)
+    print(f"{name:<18} | n=6: {res_6:.6f} | n=12: {res_12:.6f}")
+print()
+
+# ==============================================================================
+# БЛОК 4: АНАЛИЗ СХОДИМОСТИ И МНК
+# ==============================================================================
+print("--- ЭТАП 3: АНАЛИЗ СХОДИМОСТИ (МНК) ---")
+# Сетки для графика
+n_values = [6, 12, 24, 48, 96]
+h_values = [(b_int - a_int) / n for n in n_values]
+
+errors = {name: [] for name in methods}
+
+# Считаем ошибки для каждого n
+for n in n_values:
+    for name, method in methods.items():
+        approx_I = method(n)
+        errors[name].append(abs(I_exact - approx_I))
+
+# Вывод таблицы
+print(f"{'Метод':<18} | {'Ошибка (n=6)':<15} | {'Ошибка (n=96)':<15} | {'Наклон p (МНК)'}")
+print("-" * 75)
+
+for name in methods:
+    err = np.array(errors[name])
+    # Ищем наклон (p) по МНК: ln(e) = p * ln(h) + ln(C)
+    # Игнорируем точки, где ошибка равна машинному нулю (для Симпсонов)
+    valid = err > 1e-15
+    if np.sum(valid) > 1:
+        # np.polyfit возвращает [наклон, свободный член]
+        p_practical = np.polyfit(np.log(np.array(h_values)[valid]), np.log(err[valid]), 1)[0]
+        p_str = f"{p_practical:.2f}"
+    else:
+        p_str = "машинный 0"
+        
+    print(f"{name:<18} | {err[0]:.2e}         | {err[-1]:.2e}         | {p_str}")
+
+
+# ==============================================================================
+# БЛОК 5: ПОСТРОЕНИЕ ГРАФИКОВ
+# ==============================================================================
+
+# --- График 1: Геометрия интеграла ---
+plt.figure(figsize=(10, 6))
+x_plot = np.linspace(-0.5, 3.5, 400)
+y_plot = P(x_plot)
+
+# Линия полинома и экспериментальные точки
+plt.plot(x_plot, y_plot, 'b-', linewidth=2, label='Полином P(x)')
+plt.scatter(x_nodes, y_nodes, color='red', s=100, zorder=5, label='Исходные точки')
+
+# Закраска области под кривой на отрезке [0, 3]
+x_fill = np.linspace(a_int, b_int, 200)
+plt.fill_between(x_fill, P(x_fill), color='skyblue', alpha=0.4, label='Площадь интеграла')
+
+plt.title("Геометрия интеграла")
+plt.xlabel("x")
+plt.ylabel("P(x)")
+plt.legend()
+plt.grid(True, linestyle='--', alpha=0.6)
+plt.show()
+
+# --- График 2: Сходимость (Log-Log) С ДОРАБОТКОЙ ---
+plt.figure(figsize=(10, 6))
+
+for name in methods:
+    # Чтобы не логарифмировать нули, ставим очень маленькое число
+    err_safe = [max(e, 1e-16) for e in errors[name]]
+    
+    # Считаем наклон (тангенс угла) для этой конкретной линии
+    err = np.array(errors[name])
+    valid = err > 1e-15
+    if np.sum(valid) > 1:
+        p_val = np.polyfit(np.log(np.array(h_values)[valid]), np.log(err[valid]), 1)[0]
+        label_text = f"{name} (наклон: {p_val:.2f})"
+    else:
+        label_text = f"{name} (машинный 0)"
+        
+    # Строим линию с новым названием, где уже указан наклон
+    plt.loglog(h_values, err_safe, marker='o', label=label_text)
+
+plt.title("Сходимость численных методов (Log-Log)")
+plt.xlabel("Шаг сетки h (логарифмический масштаб)")
+plt.ylabel("Абсолютная погрешность (логарифмический масштаб)")
+plt.grid(True, which="both", ls="--", alpha=0.6)
+plt.legend()
+plt.show()
