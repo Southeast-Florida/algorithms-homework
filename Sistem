@@ -1,0 +1,131 @@
+# ============================================
+# Часть 1. Нахождение коэффициентов квадратуры
+# ============================================
+
+import sympy as sp
+
+# Символьные переменные
+x1, x2 = sp.symbols('x1 x2')          # границы отрезка
+k0, k1, k2 = sp.symbols('k0 k1 k2')   # искомые коэффициенты
+
+# Длина отрезка
+L = x2 - x1
+
+# Система уравнений для коэффициентов
+system = (
+    sp.Eq(k0 + k1 + k2, L),                                  # 1-е условие
+    sp.Eq(k1 * L / 2 + k2 * L, L**2 / 2),                    # 2-е условие
+    sp.Eq(k1 * (L / 2)**2 + k2 * L**2, L**3 / 3)             # 3-е условие
+)
+
+# Решение системы
+sol = sp.solve(system, (k0, k1, k2))
+
+print("Длина отрезка L = x2 - x1, L != 0")
+for name, sym in zip(("k0", "k1", "k2"), (k0, k1, k2)):
+    print(f"{name} = {sp.factor(sol[sym])}")
+
+# Проверка подстановкой
+checks = [
+    sp.simplify((eq.lhs - eq.rhs).subs(sol))
+    for eq in system
+]
+print("Невязки после подстановки:", checks)
+
+
+# ============================================
+# Часть 2. Численное интегрирование
+# ============================================
+
+import numpy as np
+from scipy.integrate import quad
+
+
+def integrand(t):
+    """Подынтегральная функция sin(t)/t."""
+    return np.sin(t) / t
+
+
+# Параметры интегрирования
+left, right = 1, 2
+segments = 6
+step = (right - left) / segments
+
+
+def composite_quadrature(nodes_per_segment):
+    """
+    Составная квадратурная формула с 1, 2 или 3 узлами
+    на каждом элементарном отрезке.
+    """
+    total = 0.0
+    for j in range(segments):
+        start = left + j * step
+        end = start + step
+
+        if nodes_per_segment == 1:
+            # Средняя точка
+            total += step * integrand((start + end) / 2)
+        elif nodes_per_segment == 2:
+            # Трапеция
+            total += step / 2 * (integrand(start) + integrand(end))
+        elif nodes_per_segment == 3:
+            # Симпсон
+            total += step / 6 * (
+                integrand(start)
+                + 4 * integrand((start + end) / 2)
+                + integrand(end)
+            )
+    return total
+
+
+def method_trapezoid():
+    """Классический составной метод трапеций."""
+    acc = (integrand(left) + integrand(right)) / 2
+    for j in range(1, segments):
+        acc += integrand(left + j * step)
+    return acc * step
+
+
+def method_simpson():
+    """Классический составной метод Симпсона."""
+    acc = integrand(left) + integrand(right)
+    for j in range(1, segments):
+        if j % 2 == 0:
+            acc += 2 * integrand(left + j * step)
+        else:
+            acc += 4 * integrand(left + j * step)
+    return acc * step / 3
+
+
+def method_three_eighths():
+    """Правило 3/8."""
+    acc = integrand(left) + integrand(right)
+    for j in range(1, segments):
+        if j % 3 == 0:
+            acc += 2 * integrand(left + j * step)
+        else:
+            acc += 3 * integrand(left + j * step)
+    return acc * 3 * step / 8
+
+
+# Эталонное значение
+reference, _ = quad(integrand, left, right)
+
+# Сводка результатов
+results = {
+    "Квадратура с 1 узлом": composite_quadrature(1),
+    "Квадратура с 2 узлами": composite_quadrature(2),
+    "Квадратура с 3 узлами": composite_quadrature(3),
+    "Метод трапеций": method_trapezoid(),
+    "Метод Симпсона": method_simpson(),
+    "Правило 3/8": method_three_eighths(),
+}
+
+print(f"\nЭталонное значение: {reference:.10f}\n")
+
+for title, val in results.items():
+    deviation = abs(reference - val)
+    print(f"{title}: {val:.10f}  (отклонение: {deviation:.10f})")
+
+best_method = min(results, key=lambda k: abs(reference - results[k]))
+print(f"\nНаибольшая точность у метода: {best_method}")
